@@ -18,6 +18,14 @@ validate_config() {
     jq -e '
         def sha: type == "string" and test("^[0-9a-f]{64}$");
         def image: type == "string" and test("^(docker\\.io|ghcr\\.io)/([a-z0-9][a-z0-9_.-]*/)+[a-z0-9][a-z0-9_.-]*@sha256:[0-9a-f]{64}$");
+        def version: type == "string" and length <= 64 and test("^[0-9]+(\\.[0-9]+)*$");
+        def bounds: keys == ["max", "min"] and (.min | version) and (.max | version);
+        def compatibility: type == "array" and length > 0 and length <= 16 and all(.[];
+            keys == ["arch", "os_id", "os_version", "runtime", "runtime_version"] and
+            (.os_id | test("^[a-z0-9][a-z0-9_-]{0,23}$")) and (.arch | IN("amd64", "arm64")) and (.runtime | IN("nginx", "openresty")) and
+            (.os_version | bounds) and (.runtime_version | bounds));
+        def verify_images: type == "array" and length > 0 and length <= 16 and all(.[];
+            keys == ["binary", "image"] and (.image | image) and (.binary | test("^/([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+$")));
         keys == ["geoip2_sha256", "mmdb_commit", "mmdb_sha256", "targets"] and
         (.geoip2_sha256 | sha) and (.mmdb_sha256 | sha) and (.mmdb_commit | test("^[0-9a-f]{40}$")) and
         (.targets | type == "array" and length > 0 and length <= 128 and length == (unique_by(.name) | length) and all(.[];
@@ -25,7 +33,9 @@ validate_config() {
             (.runtime | IN("nginx", "openresty")) and (.image | image) and
             (.os | test("^[a-z0-9][a-z0-9_-]{0,23}:[a-z0-9][a-z0-9._-]{0,23}$")) and
             (.runtime_sha256 | sha) and (if has("binary_sha256") then (.binary_sha256 | sha) else true end) and
-            (del(.binary_sha256) | if .builder == "host" then
+            (if has("compatibility") then (.compatibility | compatibility) else true end) and
+            (if has("verify_images") then (.verify_images | verify_images) else true end) and
+            (del(.binary_sha256, .compatibility, .verify_images) | if .builder == "host" then
                 keys == ["arch", "builder", "image", "name", "os", "package_version", "runtime", "runtime_sha256"] and
                 (.os | startswith("alpine:") | not) and (.package_version | test("^[A-Za-z0-9][A-Za-z0-9.+:~_-]{0,127}$"))
             elif .builder == "alpine" then
@@ -40,13 +50,13 @@ if [[ "$stage" == targets ]]; then
     jq -cer '[.targets[].arch] | unique' "$config"
     exit 0
 fi
-case "$stage" in all|build|bundle|verify|local-host) ;; *) die "Unknown stage: $stage" ;; esac
+case "$stage" in all|build|bundle|verify|local-host|source) ;; *) die "Unknown stage: $stage" ;; esac
 if [[ "$stage" != build ]]; then
     [[ -f "$nxpanel/go.mod" ]] || die "Missing NxPanel checkout: $nxpanel"
     nxpanel=$(cd -- "$nxpanel" && pwd -P)
 fi
 arch=
-if [[ "$stage" != bundle ]]; then
+if [[ "$stage" != bundle && "$stage" != source ]]; then
     case "$(uname -m)" in x86_64) arch=amd64 ;; aarch64|arm64) arch=arm64 ;; *) die 'Unsupported build architecture' ;; esac
 fi
 if [[ "$stage" == local-host ]]; then
@@ -125,7 +135,8 @@ run_target() {
 check_build() {
     local recipe=$1 output=$2
     [[ -s "$output/ngx_http_geoip2_module.so" ]] || die "Missing module build: $output"
-    jq -e --argjson recipe "$recipe" '.os == $recipe.os and .arch == $recipe.arch and .runtime == $recipe.runtime and
+    jq -e --argjson recipe "$recipe" 'keys == ["arch", "binary_sha256", "os", "runtime", "runtime_version"] and
+        .os == $recipe.os and .arch == $recipe.arch and .runtime == $recipe.runtime and
         (.binary_sha256 | test("^[0-9a-f]{64}$")) and ($recipe.binary_sha256 == null or .binary_sha256 == $recipe.binary_sha256)' \
         "$output/target.json" >/dev/null || die "Target fingerprint does not match recipe: $output"
 }
@@ -143,23 +154,29 @@ build() {
 }
 
 pack() {
-    local recipe output
+    local recipe output packaging=$scratch/builds
     local -A expected_dirs=()
     [[ ! -e "$bundle" ]] || die "Choose a new work directory: $bundle already exists"
+    mkdir -p -- "$packaging/geoip2"
     while IFS= read -r recipe; do
         read_target "$recipe"
         output=$builds/geoip2/$name
         check_build "$recipe" "$output"
         expected_dirs["$output/"]=1
+        mkdir -- "$packaging/geoip2/$name"
+        cp -- "$output/ngx_http_geoip2_module.so" "$packaging/geoip2/$name/"
+        jq -e --argjson recipe "$recipe" '
+            if $recipe | has("compatibility") then .compatibility = $recipe.compatibility else . end' \
+            "$output/target.json" > "$packaging/geoip2/$name/target.json"
     done <<< "$selected"
     for output in "$builds/geoip2/"*/; do
         [[ ${expected_dirs[$output]+found} == found ]] || die "Unexpected build directory: $output"
     done
-    sh "$root/modules/geoip2/package-scripts.sh" "$builds/geoip2"
+    sh "$root/modules/geoip2/package-scripts.sh" "$packaging/geoip2"
     jq -e --arg repo "$repository" --arg tag "$tag" '
         if length == 1 and .[0].id == "geoip2" then .[0] += {version:$tag,release:{repository:$repo,tag:$tag}}
         else error("expected one GeoIP2 module definition") end' "$root/module-definitions.json" > "$scratch/metadata.json"
-    "$go_bin" -C "$nxpanel" run ./cmd/nxpanel-module-catalog -prepare -metadata "$scratch/metadata.json" -input "$builds" -output "$bundle"
+    "$go_bin" -C "$nxpanel" run ./cmd/nxpanel-module-catalog -prepare -metadata "$scratch/metadata.json" -input "$packaging" -output "$bundle"
     sha256sum "$bundle/candidate.json"
 }
 
@@ -168,11 +185,32 @@ verify() {
     [[ -s "$bundle/candidate.json" ]] || die "Missing release bundle: $bundle"
     while IFS= read -r recipe; do
         read_target "$recipe"
-        run_target verify ''
+        if jq -e 'has("verify_images")' <<< "$recipe" >/dev/null; then
+            jq -c --arg arch "$target_arch" '.verify_images[] + {arch:$arch}' <<< "$recipe" >> "$scratch/verifiers.jsonl"
+        else
+            run_target verify ''
+        fi
     done <<< "$selected"
     verifiers=$(jq -cs '.' "$scratch/verifiers.jsonl")
     (cd -- "$nxpanel" && GO="$go_bin" NXPANEL_MODULE_SMOKE_LOCAL_IMAGES=1 \
         bash scripts/nginx-module-smoke/verify-candidate.sh "$bundle" "$verifiers" "$arch")
+}
+
+pack_source() {
+    [[ ! -e "$bundle" ]] || die "Choose a new work directory: $bundle already exists"
+    local packaging=$scratch/builds
+    mkdir -p "$packaging/geoip2" "$scratch/geoip2"
+    curl --proto '=https' --proto-redir '=https' -fsSL --max-time 120 --max-filesize 16777216 \
+        https://codeload.github.com/leev/ngx_http_geoip2_module/tar.gz/refs/tags/3.4 -o "$scratch/upstream.tar.gz"
+    printf '%s  %s\n' "$geoip_sha" "$scratch/upstream.tar.gz" | sha256sum -c -
+    tar -xzf "$scratch/upstream.tar.gz" --strip-components=1 -C "$scratch/geoip2"
+    test -f "$scratch/geoip2/config"
+    tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -czf "$packaging/geoip2/source.tar.gz" -C "$scratch/geoip2" .
+    sh "$root/modules/geoip2/package-scripts.sh" "$packaging/geoip2"
+    jq -e --arg repo "$repository" --arg tag "$tag" '.[0] += {version:$tag,release:{repository:$repo,tag:$tag},build_from_source:true}' \
+        "$root/module-definitions.json" > "$scratch/metadata.json"
+    "$go_bin" -C "$nxpanel" run ./cmd/nxpanel-module-catalog -prepare -metadata "$scratch/metadata.json" -input "$packaging" -output "$bundle"
+    sha256sum "$bundle/candidate.json"
 }
 
 case "$stage" in
@@ -180,4 +218,5 @@ case "$stage" in
     build) build ;;
     bundle) pack ;;
     verify) verify ;;
+    source) pack_source ;;
 esac

@@ -5,11 +5,15 @@
 | 路径 | 用途 | 提交到 Git？ |
 | --- | --- | --- |
 | `modules/geoip2/` | 宿主机和 Alpine 构建、安装与卸载脚本源码 | 是 |
-| `publish-targets.json` | 构建目标、镜像摘要和上游源码摘要 | 是 |
-| `.work/builds/` | `.so`、实测的 `target.json`、拼装后的脚本 | 否 |
+| `publish-targets.json` | 固定的构建输入、每份产物的兼容范围和可选验证镜像 | 是 |
+| `.work/builds/` | 构建出的 `.so`、实测的 `target.json` | 否 |
 | `.work/bundle/` | 唯一候选包；签发时只新增清单和签名 | 否 |
 
 ## 发布
+
+**推荐按需构建**：使用 **Publish GeoIP2 source release** 工作流。它只发布签名源码、清单和原安装／卸载脚本，不逐版本预编译 `.so`。官方模块服务按面板运行环境请求构建，签发并缓存 `.so`。先用支持源码发布的新工具更新 `.github/nxpanel-tools.sha`，并部署新版 Agent 和模块服务。
+
+如果需要发布现成的 `.so`，继续使用原工作流：
 
 1. 确认 `publish-targets.json` 覆盖预期目标，见 [GeoIP2 构建目标](modules/geoip2/README.md)。
 2. 在本仓库 **Actions → Publish GeoIP2 module → Run workflow** 选择默认分支，填尚未使用的正式版本 tag，例如 `v3.4.0`。
@@ -34,7 +38,7 @@ go run ./cmd/nxpanel-update-package -keygen "$HOME/nxpanel-geoip2-release-key" -
 
 粘贴文件里的 `key-id:BASE64`，不填文件名或路径。`module-release-signing` 只允许默认分支，且要求审批。不要提交私钥，也不需要 NxPanel 索引私钥。
 
-工具版本由模板维护者固定在 `.github/nxpanel-tools.sha`，不用配 Actions 变量。开发模板缺少这个文件时不会发布；先取得含该文件的完整模板，再运行发布工作流。
+工具版本由模板维护者固定在 `.github/nxpanel-tools.sha`，不用配 Actions 变量。发布包含兼容声明的版本前，将该文件更新为 NxPanel 主仓库中已审核、支持范围匹配的提交，并先部署支持新版清单的 Agent。
 
 </details>
 
