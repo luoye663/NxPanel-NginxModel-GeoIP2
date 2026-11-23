@@ -170,10 +170,12 @@ jobs:
         with:
           name: geoip2-bundle
           path: .work/bundle
+      - name: Download the public NxPanel policy
+        run: bash nxpanel/scripts/fetch-nxpanel-trust.sh "$RUNNER_TEMP/nxpanel-trust"
       - name: Sign only the tested bundle
         env:
           CANDIDATE_SHA: ${{ needs.bundle.outputs.candidate_sha256 }}
-          NXPANEL_MODULE_RELEASE_TRUST_KEYS: ${{ vars.NXPANEL_MODULE_RELEASE_TRUST_KEYS }}
+          NXPANEL_ROOT_PUBLIC_KEY: ${{ vars.NXPANEL_ROOT_PUBLIC_KEY }}
           NXPANEL_MODULE_RELEASE_SIGNING_KEYS: ${{ secrets.NXPANEL_MODULE_RELEASE_SIGNING_KEYS }}
         run: |
           set -euo pipefail
@@ -182,7 +184,7 @@ jobs:
           printf '%s  %s\n' "$CANDIDATE_SHA" "$bundle/candidate.json" | sha256sum -c
           jq -e --arg repo "$GITHUB_REPOSITORY" --arg tag "$RELEASE_TAG" \
             '.modules[0].id == "geoip2" and .modules[0].release == {repository:$repo,tag:$tag}' "$bundle/candidate.json" >/dev/null
-          go -C nxpanel run ./cmd/nxpanel-module-catalog -candidate -input "$bundle" -output "$bundle"
+          go -C nxpanel run ./cmd/nxpanel-module-catalog -candidate -trust-dir "$RUNNER_TEMP/nxpanel-trust" -input "$bundle" -output "$bundle"
       - name: Publish a new Release without overwriting assets
         env:
           GH_TOKEN: ${{ github.token }}

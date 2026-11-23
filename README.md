@@ -33,21 +33,20 @@ go run ./cmd/nxpanel-update-package -keygen "$HOME/nxpanel-geoip2-release-key" -
 
 | 配置位置 | 名称 | 填什么 |
 | --- | --- | --- |
-| Actions 仓库变量 | `NXPANEL_MODULE_RELEASE_TRUST_KEYS` | 模块 `trust.pub` 的完整一行，用于核对签名密钥；同一行填到 NxPanel 索引的 `keys`。 |
+| Actions 仓库变量 | `NXPANEL_ROOT_PUBLIC_KEY` | NxPanel 的根 `trust.pub` 完整一行；模块的 `trust.pub` 填入根签清单的对应 `modules[].keys`。 |
 | `module-release-signing` 环境 Secret | `NXPANEL_MODULE_RELEASE_SIGNING_KEYS` | 模块 `signing.key` 的完整一行，用于签发 Release。 |
 
-粘贴文件里的 `key-id:BASE64`，不填文件名或路径。`module-release-signing` 只允许默认分支，且要求审批。不要提交私钥，也不需要 NxPanel 索引私钥。
+粘贴文件里的 `key-id:BASE64`，不填文件名或路径。`module-release-signing` 只允许默认分支，且要求审批。不要提交私钥，也不需要 NxPanel 根私钥。
 
-工具版本由模板维护者固定在 `.github/nxpanel-tools.sha`，不用配 Actions 变量。发布包含兼容声明的版本前，将该文件更新为 NxPanel 主仓库中已审核、支持范围匹配的提交，并先部署支持新版清单的 Agent。
+工具版本由模板维护者固定在 `.github/nxpanel-tools.sha`，不用配 Actions 变量。采用根签清单前，将该文件更新为 NxPanel 主仓库中已审核、支持根签授权的提交，并先部署支持该协议的 Agent 和服务。
 
 </details>
 
 ## 环境变量配置
 
-1. 在 NxPanel-NginxModel-GeoIP2 仓库打开 Settings → Secrets and variables → Actions → Variables，创建或修正 Repository variable NXPANEL_MODULE_RELEASE_TRUST_KEYS。
-2. 值填现有 GeoIP2 密钥对中 trust.pub 的完整一行，格式为 key-id:BASE64，包含冒号和尾部的 =（如有）。不要填文件路径、只填 Base64，或把公钥建成 Secret。主仓库的 NXPANEL_MODULE_TRUST_KEYS 也不能替代这个变量。
-3. 私钥保持在模块仓库 Settings → Environments → module-release-signing 的 Secret NXPANEL_MODULE_RELEASE_SIGNING_KEYS 中，必须来自同一对密钥的 signing.key。已有配对密钥就不需要重新生成。
-4. 保存后发起 Publish GeoIP2 module。
+1. 将模块公钥提交给 NxPanel 根的维护者；授权清单发布后，模块签名任务会从 NxPanel 主仓库读取并验签。
+2. 在本仓库 Actions Variables 配置 `NXPANEL_ROOT_PUBLIC_KEY`；在受审批的 `module-release-signing` 环境配置 `NXPANEL_MODULE_RELEASE_SIGNING_KEYS`，后者须与清单中授权的模块公钥配对。已有配对密钥不必重新生成。
+3. 保存后运行 **Publish GeoIP2 module** 或 **Publish GeoIP2 source release**。
 
 ## 本地编译与验证
 

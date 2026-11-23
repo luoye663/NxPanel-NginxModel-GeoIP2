@@ -79,18 +79,20 @@ jobs:
         with:
           name: source-bundle
           path: bundle/
+      - name: Download the public NxPanel policy
+        run: bash nxpanel/scripts/fetch-nxpanel-trust.sh "$RUNNER_TEMP/nxpanel-trust"
       - name: Verify and sign source bundle
         env:
           TAG: ${{ inputs.tag }}
           DIGEST: ${{ needs.prepare.outputs.candidate_sha }}
-          NXPANEL_MODULE_RELEASE_TRUST_KEYS: ${{ vars.NXPANEL_MODULE_RELEASE_TRUST_KEYS }}
+          NXPANEL_ROOT_PUBLIC_KEY: ${{ vars.NXPANEL_ROOT_PUBLIC_KEY }}
           NXPANEL_MODULE_RELEASE_SIGNING_KEYS: ${{ secrets.NXPANEL_MODULE_RELEASE_SIGNING_KEYS }}
         run: |
           set -euo pipefail
           [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
           printf '%s  bundle/candidate.json\n' "$DIGEST" | sha256sum -c
           jq -e --arg repo "$GITHUB_REPOSITORY" --arg tag "$TAG" '.modules[0].id == "geoip2" and .modules[0].release == {repository:$repo,tag:$tag} and (.assets | length == 0) and .build.source' bundle/candidate.json >/dev/null
-          go -C nxpanel run ./cmd/nxpanel-module-catalog -candidate -input "$GITHUB_WORKSPACE/bundle" -output "$GITHUB_WORKSPACE/bundle"
+          go -C nxpanel run ./cmd/nxpanel-module-catalog -candidate -trust-dir "$RUNNER_TEMP/nxpanel-trust" -input "$GITHUB_WORKSPACE/bundle" -output "$GITHUB_WORKSPACE/bundle"
       - name: Publish a new release
         env:
           GH_TOKEN: ${{ github.token }}
