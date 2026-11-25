@@ -48,6 +48,10 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
+          if [[ ! -f nxpanel/scripts/fetch-nxpanel-trust.sh ]]; then
+            echo 'Update .github/nxpanel-tools.sha to a reviewed NxPanel commit that supports root-signed source releases.' >&2
+            exit 1
+          fi
           bash module/prepare-release.sh "$GITHUB_WORKSPACE/nxpanel" "$GITHUB_REPOSITORY" "$TAG" source
           value=$(sha256sum < module/.work/bundle/candidate.json)
           printf 'digest=%s\n' "${value%% *}" >> "$GITHUB_OUTPUT"
@@ -91,7 +95,7 @@ jobs:
           set -euo pipefail
           [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
           printf '%s  bundle/candidate.json\n' "$DIGEST" | sha256sum -c
-          jq -e --arg repo "$GITHUB_REPOSITORY" --arg tag "$TAG" '.modules[0].id == "geoip2" and .modules[0].release == {repository:$repo,tag:$tag} and (.assets | length == 0) and .build.source' bundle/candidate.json >/dev/null
+          jq -e --arg repo "$GITHUB_REPOSITORY" --arg tag "$TAG" '.modules[0].id == "geoip2" and .modules[0].release == {repository:$repo,tag:$tag} and (.assets == []) and .build.source' bundle/candidate.json >/dev/null
           go -C nxpanel run ./cmd/nxpanel-module-catalog -candidate -trust-dir "$RUNNER_TEMP/nxpanel-trust" -input "$GITHUB_WORKSPACE/bundle" -output "$GITHUB_WORKSPACE/bundle"
       - name: Publish a new release
         env:
@@ -101,6 +105,7 @@ jobs:
           set -euo pipefail
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
           manifest=bundle/module-release.json
+          jq -e '(.assets == []) and .build.source' "$manifest" >/dev/null
           mapfile -t files < <(jq -er '.module.install.name,.module.uninstall.name,.build.source.name' "$manifest")
           [[ ${#files[@]} -eq 3 ]]
           for file in "${files[@]}"; do
