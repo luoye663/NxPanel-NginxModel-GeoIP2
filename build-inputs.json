@@ -68,16 +68,6 @@
       "package_version": "0:1.31.8.1-1.el9",
       "runtime_sha256": "b569c63b420f80a4ac8466f2deffe73ed93ab760026532e039c3658409a997f4",
       "binary_sha256": "070a6453ec04f97875099b0ab94b659a492d083a99e6f3503beaab2df5871819"
-    },
-    {
-      "name": "alpine-nginx-amd64",
-      "builder": "alpine",
-      "os": "alpine:3.21",
-      "arch": "amd64",
-      "runtime": "nginx",
-      "image": "docker.io/library/nginx@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10",
-      "runtime_sha256": "e96acebb9c2a6db8a000c3dd1b32ecba1b810f0cd586232d4d921e376674dd0e",
-      "binary_sha256": "8fb463bd86f010fff0a477f8c938e9f99dba766030e0a493cc4f1ed5167a5f66"
     }
   ]
 }
