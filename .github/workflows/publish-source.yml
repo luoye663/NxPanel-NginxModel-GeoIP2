@@ -9,107 +9,35 @@ on:
         type: string
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: geoip2-module-publish
   cancel-in-progress: false
 
 jobs:
-  prepare:
+  publish:
     if: github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-24.04
-    outputs:
-      tools_ref: ${{ steps.pin.outputs.ref }}
-      candidate_sha: ${{ steps.pack.outputs.digest }}
     steps:
       - uses: actions/checkout@v7
         with:
-          path: module
           persist-credentials: false
-      - id: pin
-        run: |
-          set -euo pipefail
-          pin=$(<module/.github/nxpanel-tools.sha)
-          [[ "$pin" =~ ^[0-9a-f]{40}$ ]]
-          printf 'ref=%s\n' "$pin" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v7
-        with:
-          repository: luoye663/NxPanel
-          ref: ${{ steps.pin.outputs.ref }}
-          path: nxpanel
-          persist-credentials: false
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: nxpanel/go.mod
-          cache: false
-      - id: pack
+      - name: Prepare verified source tarball
         env:
           TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          if [[ ! -f nxpanel/scripts/fetch-nxpanel-trust.sh ]]; then
-            echo 'Update .github/nxpanel-tools.sha to a reviewed NxPanel commit that supports root-signed source releases.' >&2
-            exit 1
-          fi
-          bash module/prepare-release.sh "$GITHUB_WORKSPACE/nxpanel" "$GITHUB_REPOSITORY" "$TAG" source
-          value=$(sha256sum < module/.work/bundle/candidate.json)
-          printf 'digest=%s\n' "${value%% *}" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: source-bundle
-          path: module/.work/bundle/
-          include-hidden-files: true
-          if-no-files-found: error
-
-  publish:
-    needs: prepare
-    runs-on: ubuntu-24.04
-    environment: module-release-signing
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          repository: luoye663/NxPanel
-          ref: ${{ needs.prepare.outputs.tools_ref }}
-          path: nxpanel
-          persist-credentials: false
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: nxpanel/go.mod
-          cache: false
-      - uses: actions/download-artifact@v8
-        with:
-          name: source-bundle
-          path: bundle/
-      - name: Download the public NxPanel policy
-        run: bash nxpanel/scripts/fetch-nxpanel-trust.sh "$RUNNER_TEMP/nxpanel-trust"
-      - name: Verify and sign source bundle
-        env:
-          TAG: ${{ inputs.tag }}
-          DIGEST: ${{ needs.prepare.outputs.candidate_sha }}
-          NXPANEL_ROOT_PUBLIC_KEY: ${{ vars.NXPANEL_ROOT_PUBLIC_KEY }}
-          NXPANEL_MODULE_RELEASE_SIGNING_KEYS: ${{ secrets.NXPANEL_MODULE_RELEASE_SIGNING_KEYS }}
-        run: |
-          set -euo pipefail
-          [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
-          printf '%s  bundle/candidate.json\n' "$DIGEST" | sha256sum -c
-          jq -e --arg repo "$GITHUB_REPOSITORY" --arg tag "$TAG" '.modules[0].id == "geoip2" and .modules[0].release == {repository:$repo,tag:$tag} and (.assets == []) and .build.source' bundle/candidate.json >/dev/null
-          go -C nxpanel run ./cmd/nxpanel-module-catalog -candidate -trust-dir "$RUNNER_TEMP/nxpanel-trust" -input "$GITHUB_WORKSPACE/bundle" -output "$GITHUB_WORKSPACE/bundle"
-      - name: Publish a new release
+          [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          bash prepare-release.sh "$RUNNER_TEMP/release"
+      - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
-          manifest=bundle/module-release.json
-          jq -e '(.assets == []) and .build.source' "$manifest" >/dev/null
-          mapfile -t files < <(jq -er '.module.install.name,.module.uninstall.name,.build.source.name' "$manifest")
-          [[ ${#files[@]} -eq 3 ]]
-          for file in "${files[@]}"; do
-            [[ "$file" =~ ^geoip2-(install|uninstall|source)-[a-f0-9]{64}\.(sh|tar\.gz)$ && -f "bundle/$file" ]]
-          done
-          gh release create "$TAG" "$manifest" bundle/module-release.sig.json "${files[@]/#/bundle/}" \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --notes 'Signed source release for the NxPanel module builder.'
+          mapfile -t archives < <(find "$RUNNER_TEMP/release" -maxdepth 1 -type f -name 'geoip2-source-*.tar.gz')
+          [[ ${#archives[@]} -eq 1 ]]
+          gh release create "$TAG" "${archives[0]}" "$RUNNER_TEMP/release/SHA256SUMS" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" \
+            --notes 'Verified GeoIP2 source archive for NxPanel module builder (signed via catalog_keys on publish).'

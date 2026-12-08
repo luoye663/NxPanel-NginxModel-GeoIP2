@@ -3,7 +3,15 @@
     "id": "geoip2",
     "name": "GeoIP2（HTTP）",
     "description": "使用 MaxMind MMDB 查询客户端国家或地区。数据库在 NxPanel 的 GeoIP 设置中单独管理。",
-    "kind": "nginx_dynamic_so",
-    "symbol": "ngx_http_geoip2_module"
+    "symbol": "ngx_http_geoip2_module",
+    "runtime_deps": {
+      "shared_lib": "libmaxminddb.so",
+      "packages": {
+        "debian": ["libmaxminddb0"],
+        "ubuntu": ["libmaxminddb0"],
+        "rocky": ["libmaxminddb"],
+        "alpine": ["libmaxminddb"]
+      }
+    }
   }
 ]
