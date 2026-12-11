@@ -240,7 +240,7 @@ Worker 在隔离的只读无网容器（`--network none --read-only --cap-drop a
 ### 第 1 步：发布 GitHub Release
 
 1. 将代码推送到仓库默认分支（PR 与 Push 会自动触发 `.github/workflows/validate.yml` 完成基础校验）。
-2. 在 GitHub 仓库的 **Actions → Publish module source release** 点击 **Run workflow**，填写严格语义化版本 Tag（如 `v1.0.0`）。
+2. 在 GitHub 仓库的 **Actions → Publish module source release** 点击 **Run workflow**，填写发布版本 Tag（如 `v1.0.0`、`v3.4`、`3.4`）。
 3. 等待工作流自动创建 Release 并上传 `<module_id>-source-<sha256>.tar.gz` 与 `SHA256SUMS`。
 
 ### 第 2 步：在构建服务登记并同步模块

@@ -34,7 +34,7 @@
 ### 场景 1：发布 GeoIP2 新版本（当前仓库默认用途）
 
 1. 如上游版本更新，修改 [`module-source.json`](module-source.json) 中的 `upstream.url` 与 `upstream.sha256`。
-2. 在 GitHub Actions 默认分支运行 **Publish module source release**，填写新的正式语义化版本 Tag（如 `v3.4.1`）。
+2. 在 GitHub Actions 默认分支运行 **Publish module source release**，填写新的发布版本 Tag（如 `v3.4`、`3.4`、`v3.4.1`）。
 3. 工作流自动下载上游源码、校验 SHA-256、生成确定性 `geoip2-source-<sha256>.tar.gz`、通过 `scripts/verify-source-archive.sh` 校验并创建 GitHub Release。
 4. 登录 `nginx-module-builder` 控制台（`/admin/?tab=modules`），点击 GeoIP2 的 **「手动同步」** → **「准备发布（冻结草稿）」** → 浏览器本地或终端 `nxpanel-trust -sign-catalog` 签名 → **「验签并发布」**。
 
