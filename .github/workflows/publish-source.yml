@@ -1,10 +1,10 @@
-name: Publish GeoIP2 source release
+name: Publish module source release
 
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: New stable release tag, e.g. v3.4.1
+        description: New stable semver release tag, e.g. v3.4.1
         required: true
         type: string
 
@@ -12,7 +12,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: geoip2-module-publish
+  group: module-source-publish
   cancel-in-progress: false
 
 jobs:
@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Prepare verified source tarball
+      - name: Prepare and verify source tarball
         env:
           TAG: ${{ inputs.tag }}
         run: |
@@ -36,8 +36,9 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          mapfile -t archives < <(find "$RUNNER_TEMP/release" -maxdepth 1 -type f -name 'geoip2-source-*.tar.gz')
+          module_id=$(jq -er '.module_id | select(type == "string" and test("^[a-z][a-z0-9_-]{0,39}$"))' module-source.json)
+          mapfile -t archives < <(find "$RUNNER_TEMP/release" -maxdepth 1 -type f -name "${module_id}-source-*.tar.gz")
           [[ ${#archives[@]} -eq 1 ]]
           gh release create "$TAG" "${archives[0]}" "$RUNNER_TEMP/release/SHA256SUMS" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" \
-            --notes 'Verified GeoIP2 source archive for NxPanel module builder (signed via catalog_keys on publish).'
+            --notes "Verified ${module_id} source archive for NxPanel module builder (signed via catalog_keys on publish)."
