@@ -1,0 +1,7 @@
+{
+  "module_id": "hello-example",
+  "mode": "local_dir",
+  "local": {
+    "dir": "examples/hello-module/src"
+  }
+}

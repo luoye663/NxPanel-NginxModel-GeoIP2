@@ -1,0 +1,8 @@
+[
+  {
+    "id": "hello-example",
+    "name": "Hello 示例模块（HTTP）",
+    "description": "最小自研 Nginx 动态模块示例，在指定 location 中返回自定义纯文本响应。",
+    "symbol": "ngx_http_hello_example_module"
+  }
+]

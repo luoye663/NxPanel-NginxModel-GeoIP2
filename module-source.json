@@ -1,0 +1,13 @@
+{
+  "module_id": "geoip2",
+  "mode": "upstream_tarball",
+  "upstream": {
+    "url": "https://codeload.github.com/leev/ngx_http_geoip2_module/tar.gz/refs/tags/3.4",
+    "sha256": "ad72fc23348d715a330994984531fab9b3606e160483236737f9a4a6957d9452",
+    "strip_components": 1,
+    "subdir": ""
+  },
+  "local": {
+    "dir": ""
+  }
+}

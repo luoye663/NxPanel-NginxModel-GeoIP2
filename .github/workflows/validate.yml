@@ -1,0 +1,29 @@
+name: Validate module definitions and packaging
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Validate shell scripts and module definitions
+        run: |
+          set -euo pipefail
+          bash -n prepare-release.sh scripts/verify-source-archive.sh
+          jq -e . module-source.json >/dev/null
+          bash scripts/verify-source-archive.sh --definitions-only module-definitions.json
+      - name: Smoke test local_dir packaging example
+        if: hashFiles('examples/hello-module/module-source.json') != ''
+        run: |
+          set -euo pipefail
+          MODULE_SOURCE_CONFIG=examples/hello-module/module-source.json \
+          MODULE_DEFINITIONS=examples/hello-module/module-definitions.json \
+            bash prepare-release.sh "$RUNNER_TEMP/hello-release"

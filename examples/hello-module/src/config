@@ -1,0 +1,20 @@
+# Nginx 动态模块构建入口（必须位于源码归档根目录）
+#
+# 关键约定：
+# 1. ngx_module_name 必须与 C 源码中的 ngx_module_t 变量名以及
+#    module-definitions.json 中的 symbol 完全一致；
+# 2. nginx-module-builder 执行 `--add-dynamic-module` 后会读取
+#    objs/<symbol>.so 并校验其 ELF 动态符号表是否导出 <symbol>。
+
+ngx_addon_name=ngx_http_hello_example_module
+
+if test -n "$ngx_module_link"; then
+    ngx_module_type=HTTP
+    ngx_module_name=ngx_http_hello_example_module
+    ngx_module_srcs="$ngx_addon_dir/ngx_http_hello_example_module.c"
+
+    . auto/module
+else
+    HTTP_MODULES="$HTTP_MODULES ngx_http_hello_example_module"
+    NGX_ADDON_SRCS="$NGX_ADDON_SRCS $ngx_addon_dir/ngx_http_hello_example_module.c"
+fi
